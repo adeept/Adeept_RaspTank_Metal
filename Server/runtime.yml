@@ -1,7 +1,7 @@
 # Runtime configuration: server profiles, skid-steer drive and servo jog.
 server:
   # app: mobile app profile, web: browser profile. CLI --mode overrides this.
-  mode: app
+  mode: web
   host: 0.0.0.0
   port: 8888
 

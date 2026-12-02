@@ -1,0 +1,20 @@
+product:
+  name: Adeept RaspTank Metal
+  code: ADR034
+
+repositories:
+  - name: Adeept_RaspberryPi_Setup
+    url: https://github.com/adeept/Adeept_RaspberryPi_Setup.git
+    branch: main
+    destination: .
+
+  - name: Adeept_RaspberryPi_Hardware_Vision
+    url: https://github.com/adeept/Adeept_RaspberryPi_Hardware_Vision.git
+    branch: main
+    destination: Server
+
+install:
+  dependencies: requirements.yml
+  wifi_service: true
+  robot_service: true
+  reboot: true

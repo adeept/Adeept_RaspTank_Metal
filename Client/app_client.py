@@ -2,24 +2,22 @@
 # Website     : www.Adeept.com
 import argparse
 import json
-import math
 import re
 import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEvent, QObject, QRect, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QColorDialog, QComboBox, QDialog, QGridLayout,
+    QApplication, QButtonGroup, QColorDialog, QComboBox, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
     QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget,
 )
 
 LOGO = Path(__file__).resolve().with_name("logo.png")
-RADAR_MAX_CM = 50.0
 
 STYLE = """
 QWidget { background:#161a1d; color:#e1f5fe; font-family:"Segoe UI","PingFang SC","Noto Sans CJK SC","DejaVu Sans","Helvetica Neue",sans-serif; font-size:12px; }
@@ -48,6 +46,7 @@ QToolButton:checked {{ background:{checked}; }}
 ACCENTS = {
     "drive": "#1565c0",
     "arm": "#00796b",
+    "gimbal": "#00897b",
     "modes": "#5e35b1",
     "aux": "#546e7a",
     "lights": "#ef6c00",
@@ -259,140 +258,6 @@ class VideoView(QWidget):
         self.picked.emit(color.red(), color.green(), color.blue())
 
 
-class RadarView(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._points = []
-        self._sweep = 0.0
-        self._scanning = False
-        self._max = RADAR_MAX_CM
-        self._timer = QTimer(self)
-        self._timer.setInterval(30)
-        self._timer.timeout.connect(self._step)
-        self.setMinimumSize(540, 310)
-
-    @property
-    def range_cm(self):
-        return self._max
-
-    def start(self):
-        self._points = []
-        self._sweep = 0.0
-        self._max = RADAR_MAX_CM
-        self._scanning = True
-        self._timer.start()
-        self.update()
-
-    def finish(self, points):
-        self._points = [(float(d), float(a)) for d, a in points]
-        self._max = max([RADAR_MAX_CM] + [d for d, _ in self._points])
-        self._scanning = False
-        self._timer.stop()
-        self.update()
-
-    def _step(self):
-        self._sweep = (self._sweep + 4.0) % 181.0
-        self.update()
-
-    def _center(self):
-        return QPointF(self.width() / 2.0, self.height() - 34.0)
-
-    def _radius(self):
-        return max(60.0, min(self.width() / 2.0 - 58.0, self.height() - 74.0))
-
-    def _at(self, distance, angle):
-        center = self._center()
-        radius = self._radius() * min(1.0, distance / self._max)
-        rad = math.radians(angle)
-        return QPointF(center.x() - radius * math.cos(rad), center.y() - radius * math.sin(rad))
-
-    def paintEvent(self, _event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#0f1719"))
-        center, radius = self._center(), self._radius()
-        arc = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)
-        painter.setPen(QPen(QColor("#33565c"), 1.2))
-        for fraction in (0.2, 0.4, 0.6, 0.8, 1.0):
-            ring = QRectF(center.x() - radius * fraction, center.y() - radius * fraction,
-                          radius * fraction * 2, radius * fraction * 2)
-            painter.drawArc(ring, 0, 180 * 16)
-        painter.setPen(QPen(QColor("#5d7d84"), 1.6))
-        painter.drawArc(arc, 0, 180 * 16)
-        painter.setPen(QPen(QColor("#2a4247"), 1))
-        for degree in range(0, 181, 15):
-            painter.drawLine(center, self._at(self._max, degree))
-        painter.setPen(QColor("#8fb3ba"))
-        for degree in (0, 15, 30, 60, 90, 120, 150, 180):
-            point = self._at(self._max, degree)
-            vector = point - center
-            scale = (radius + 24) / max(1.0, radius)
-            label = QPointF(center.x() + vector.x() * scale, center.y() + vector.y() * scale)
-            painter.drawText(QRectF(label.x() - 18, label.y() - 9, 36, 18), Qt.AlignCenter, str(degree))
-        painter.setPen(QColor("#6d949c"))
-        for fraction in (0.2, 0.4, 0.6, 0.8, 1.0):
-            painter.drawText(QRectF(center.x() + 9, center.y() - radius * fraction - 14, 46, 16),
-                             Qt.AlignLeft, "%dcm" % round(self._max * fraction))
-        painter.setPen(QPen(QColor("#1de9b6"), 1))
-        painter.setBrush(QColor("#1de9b6"))
-        painter.drawEllipse(center, 2.5, 2.5)
-        if self._scanning:
-            painter.setPen(QPen(QColor("#ffee58"), 1.4))
-            painter.drawLine(center, self._at(self._max, self._sweep))
-            font = painter.font()
-            font.setPointSize(26)
-            font.setBold(True)
-            painter.setFont(font)
-            painter.setPen(QColor("#e0f7fa"))
-            painter.drawText(self.rect().adjusted(0, 28, 0, 0), Qt.AlignHCenter | Qt.AlignTop, "SCAN")
-        nearest = min(self._points, key=lambda item: item[0]) if self._points else None
-        for distance, angle in self._points:
-            ratio = distance / self._max
-            color = QColor("#ff5252") if ratio < 0.33 else QColor("#ffb300") if ratio < 0.66 else QColor("#4dd0e1")
-            painter.setPen(QPen(color.darker(130), 1))
-            painter.setBrush(color)
-            painter.drawEllipse(self._at(distance, angle), 3.4, 3.4)
-        if nearest is not None:
-            painter.setPen(QPen(QColor("#ffffff"), 1.2))
-            painter.setBrush(Qt.NoBrush)
-            painter.drawEllipse(self._at(nearest[0], nearest[1]), 7, 7)
-
-
-class RadarDialog(QDialog):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Radar scan — PiCar-Pro")
-        self.resize(620, 430)
-        self.setStyleSheet(STYLE)
-        self._view = RadarView(self)
-        self._status = QLabel("idle")
-        self._status.setStyleSheet("color:#8fb3ba")
-        close = QPushButton("Close")
-        close.clicked.connect(self.hide)
-        row = QHBoxLayout()
-        row.addWidget(self._status, 1)
-        row.addWidget(close)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self._view, 1)
-        layout.addLayout(row)
-
-    def start(self):
-        self._status.setText("scanning… the robot pauses while the servo sweeps 180°")
-        self._view.start()
-        self.show()
-        self.raise_()
-        self.activateWindow()
-
-    def finish(self, points):
-        self._view.finish(points)
-        if not points:
-            self._status.setText("no echo within range")
-            return
-        nearest = min(points, key=lambda item: item[0])
-        self._status.setText("%d points · nearest %.1f cm @ %.0f° · range %.0f cm"
-                             % (len(points), nearest[0], nearest[1], self._view.range_cm))
-
-
 class Client(QWidget):
     KEYS = {
         Qt.Key_Up: "forward 1",
@@ -403,14 +268,14 @@ class Client(QWidget):
 
     def __init__(self, host=""):
         super().__init__()
-        self.setWindowTitle("Adeept PiCar-Pro — App Client")
+        self.setWindowTitle("Adeept RaspTank Metal — App Client")
         self.resize(1340, 906)
         self.setMinimumSize(1200, 880)
         self.setStyleSheet(STYLE)
         mark = QPixmap(str(LOGO))
         if not mark.isNull():
             self.setWindowIcon(QIcon(mark))
-        self._store = QSettings("Adeept", "PiCar-Pro Client")
+        self._store = QSettings("Adeept", "RaspTank Metal Client")
         self._link = CommandLink(self)
         self._video = VideoFeed(self)
         self._modes = QButtonGroup(self)
@@ -420,7 +285,6 @@ class Client(QWidget):
         self._active_mode = None
         self._suppress_modes = False
         self._held = set()
-        self._radar = None
         self._rgb = QColor(str(self._store.value("lightColor", "#0288d1")))
         self._effect = "breath"
         self._build()
@@ -456,7 +320,7 @@ class Client(QWidget):
         pixmap = QPixmap(str(LOGO))
         if not pixmap.isNull():
             label.setPixmap(pixmap.scaledToHeight(30, Qt.SmoothTransformation))
-            label.setToolTip("Adeept PiCar-Pro")
+            label.setToolTip("Adeept RaspTank Metal")
         else:
             label.setText("Adeept")
         return label
@@ -493,6 +357,7 @@ class Client(QWidget):
         left.setSpacing(8)
         left.addWidget(self._drive_box())
         left.addWidget(self._arm_box())
+        left.addWidget(self._gimbal_box())
         left.addWidget(self._mode_box())
         left.addWidget(self._aux_box())
         left.addWidget(self._light_box())
@@ -547,23 +412,31 @@ class Client(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         joints = (
-            ("lookLeft", "lookRight", "lrStop"),
-            ("armUp", "armDown", "armStop"),
-            ("handUp", "handDown", "handStop"),
-            ("grab", "loose", "glStop"),
+            ("Arm Up", "armUp", "Arm Down", "armDown", "armStop"),
+            ("Hand Up", "handUp", "Hand Down", "handDown", "handStop"),
+            ("Wrist Left", "lookLeft", "Wrist Right", "lookRight", "lrStop"),
+            ("Grab", "grab", "Loose", "loose", "glStop"),
         )
-        for row, (left_cmd, right_cmd, stop) in enumerate(joints):
-            grid.addWidget(self._hold(nice(left_cmd), left_cmd, stop, (150, 36)), row, 0)
-            grid.addWidget(self._hold(nice(right_cmd), right_cmd, stop, (150, 36)), row, 1)
-        return self._box("Arm / camera", grid, ACCENTS["arm"])
+        for row, (left_text, left_cmd, right_text, right_cmd, stop) in enumerate(joints):
+            grid.addWidget(self._hold(left_text, left_cmd, stop, (150, 36)), row, 0)
+            grid.addWidget(self._hold(right_text, right_cmd, stop, (150, 36)), row, 1)
+        return self._box("Arm", grid, ACCENTS["arm"])
+
+    def _gimbal_box(self):
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.addWidget(self._hold("Gimbal Up", "up", "udstop", (150, 34)), 0, 0)
+        grid.addWidget(self._hold("Gimbal Down", "down", "udstop", (150, 34)), 0, 1)
+        return self._box("Gimbal", grid, ACCENTS["gimbal"])
 
     def _mode_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        for index, command in enumerate(("automatic", "trackLine", "keepDistance",
-                                         "speech", "motionGet")):
+        for index, command in enumerate(("automatic", "trackLine", "keepDistance", "motionGet")):
             button = QToolButton()
             button.setText(nice(command))
             button.setToolTip(command)
@@ -573,10 +446,7 @@ class Client(QWidget):
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             button.toggled.connect(lambda on, cmd=command: self._mode_toggled(cmd, on))
             self._modes.addButton(button)
-            if index == 4:
-                grid.addWidget(button, 2, 0, 1, 2)
-            else:
-                grid.addWidget(button, index // 2, index % 2)
+            grid.addWidget(button, index // 2, index % 2)
         return self._box("Modes", grid, ACCENTS["modes"])
 
     def _find_box(self):
@@ -609,22 +479,11 @@ class Client(QWidget):
     def _aux_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
-        for index in (1, 2, 3):
-            toggle = QToolButton()
-            toggle.setText("P%d" % index)
-            toggle.setToolTip("Switch_%d_on / Switch_%d_off" % (index, index))
-            toggle.setCheckable(True)
-            toggle.setMinimumHeight(32)
-            toggle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            toggle.toggled.connect(
-                lambda on, n=index: self._command("Switch_%d_%s" % (n, "on" if on else "off")))
-            grid.addWidget(toggle, 0, index - 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
         home = QPushButton("Home")
         home.setToolTip("home")
         home.clicked.connect(lambda: self._command("home"))
-        scan = QPushButton("Radar Scan")
-        scan.setToolTip("scan")
-        scan.clicked.connect(self._scan)
         self._buzzer = QToolButton()
         self._buzzer.setText("Buzzer Music")
         self._buzzer.setToolTip("Buzzer_Music / Buzzer_Music_Off")
@@ -632,9 +491,8 @@ class Client(QWidget):
         self._buzzer.setMinimumHeight(32)
         self._buzzer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._buzzer.toggled.connect(self._buzzer_changed)
-        grid.addWidget(home, 1, 0)
-        grid.addWidget(scan, 1, 1)
-        grid.addWidget(self._buzzer, 1, 2)
+        grid.addWidget(home, 0, 0)
+        grid.addWidget(self._buzzer, 0, 1)
         return self._box("Auxiliary", grid, ACCENTS["aux"])
 
     def _light_box(self):
@@ -846,13 +704,6 @@ class Client(QWidget):
             self._log_line("> findColorSet %s" % self._find_rgb.name().upper())
         return [red, green, blue]
 
-    def _toggle_find(self, on):
-        if on:
-            self._send_find_color()
-            self._command("findColor")
-        else:
-            self._command("stopCV")
-
     def _pick_find_rgb(self):
         color = QColorDialog.getColor(self._find_rgb, self, "Find Color RGB")
         if not color.isValid():
@@ -865,16 +716,6 @@ class Client(QWidget):
 
     def _buzzer_changed(self, on):
         self._command("Buzzer_Music" if on else "Buzzer_Music_Off")
-
-    def _scan(self):
-        if not self._link.online:
-            self._log_line("connect before scanning")
-            return
-        if self._radar is None:
-            self._radar = RadarDialog(self)
-        self._radar.start()
-        self._log_line("scanning, the robot pauses while the radar sweeps...")
-        self._command("scan")
 
     def _sample_color(self, red, green, blue):
         self._find_rgb = QColor(red, green, blue)
@@ -890,8 +731,6 @@ class Client(QWidget):
     def _on_reply(self, title, data):
         if title == "get_info" and isinstance(data, list):
             self._show_info(data)
-        elif title == "scanResult":
-            self._show_scan(data or [])
 
     def _show_info(self, data):
         values = ["--"] * 4
@@ -901,16 +740,6 @@ class Client(QWidget):
         self._load.setText("LOAD %s%%" % values[1])
         self._ram.setText("RAM %s%%" % values[2])
         self._battery.setText("BATT %s%%" % values[3])
-
-    def _show_scan(self, points):
-        if self._radar is not None:
-            self._radar.finish(points)
-        if not points:
-            self._log_line("scan: no echo in range")
-            return
-        nearest = min(points, key=lambda item: item[0])
-        self._log_line("scan: %d points, nearest %.1f cm at %.0f°"
-                       % (len(points), nearest[0], nearest[1]))
 
     def _log_line(self, text):
         self._log.appendPlainText(text)
@@ -947,13 +776,11 @@ class Client(QWidget):
 
     def closeEvent(self, event):
         self.shutdown()
-        if self._radar is not None:
-            self._radar.close()
         super().closeEvent(event)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Adeept PiCar-Pro app-mode desktop client")
+    parser = argparse.ArgumentParser(description="Adeept RaspTank Metal app-mode desktop client")
     parser.add_argument("--host", default="192.168.4.1", help="Robot Server IP, connect immediately")
     args = parser.parse_args(argv)
     app = QApplication(sys.argv[:1])

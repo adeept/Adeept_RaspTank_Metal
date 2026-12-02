@@ -42,7 +42,6 @@ class ControlRouter:
         self.dict_commands = dict((self.defaults.get("dict") or {}))
         self.dict_commands.update(profile.get("dict") or {})
         self.speed_scale = float(profile.get("speed_scale", 1))
-        self.steer_trim = float(profile.get("steer_trim", 0))
         self.line_pos_scale = float(profile.get("line_pos_scale", 1))
         self._line_positions = [0.0, 0.0]
         self._music_thread = None
@@ -101,20 +100,11 @@ class ControlRouter:
             return self._error(str(exc))
 
     def _action_drive(self, spec, args, message):
-        self.robot.stop()
-        if spec.get("trim"):
-            self.robot.steer(self.steer_trim)
         self.robot.drive(self._speed(spec), int(spec.get("direction", 1)))
         return None, ""
 
     def _action_turn(self, spec, args, message):
-        angle = _number(spec.get("angle", 30)) * int(spec.get("direction", 1))
-        self.robot.stop()
-        self.robot.steer(angle)
-        self.robot.drive(self._speed(spec), 1)
-        indicator = spec.get("indicator")
-        if indicator:
-            self.robot.set_indicator(indicator)
+        self.robot.turn(int(spec.get("direction", 1)))
         return None, ""
 
     def _action_stop(self, spec, args, message):
@@ -124,27 +114,18 @@ class ControlRouter:
 
     def _action_halt(self, spec, args, message):
         self.robot.halt()
-        self.robot.set_indicator("off")
-        return None, ""
-
-    def _action_steer(self, spec, args, message):
-        self.robot.steer(_number(args[0], 0))
         return None, ""
 
     def _action_joint(self, spec, args, message):
-        self.robot.move_joint(int(spec["channel"]), _number(spec["angle"], 90))
+        self.robot.move_joint(spec["joint"], _number(spec.get("angle"), 90))
         return None, ""
 
     def _action_jog(self, spec, args, message):
-        self.robot.jog_joint(int(spec["channel"]), int(spec.get("direction", 1)))
+        self.robot.jog_joint(spec["joint"], int(spec.get("direction", 1)))
         return None, ""
 
     def _action_jog_stop(self, spec, args, message):
         self.robot.jog_stop()
-        return None, ""
-
-    def _action_switch(self, spec, args, message):
-        self.robot.set_switch(int(spec["channel"]), int(spec.get("status", 1)))
         return None, ""
 
     def _action_mode(self, spec, args, message):
@@ -170,9 +151,6 @@ class ControlRouter:
         if self.vision is not None:
             self.vision.set_mode("none")
         return None, ""
-
-    def _action_scan(self, spec, args, message):
-        return self.robot.radar_scan(), "scanResult"
 
     def _action_light(self, spec, args, message):
         effect = spec.get("effect") or message.get("lightMode") or "breath"
@@ -229,10 +207,6 @@ class ControlRouter:
             self._music_thread.start()
         return None, ""
 
-    def _action_indicator(self, spec, args, message):
-        self.robot.set_indicator(spec["mode"])
-        return None, ""
-
     def _speed(self, spec):
         value = spec.get("speed")
         if value == "current":
@@ -279,7 +253,7 @@ async def _serve(host, port, router, auth):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Adeept Picar Pro Robot Control Server")
+    parser = argparse.ArgumentParser(description="Adeept RaspTank Metal Robot Control Server")
     parser.add_argument("--mode", choices=("app", "web"), help="control profile")
     parser.add_argument("--config", help="path to runtime.yml")
     args = parser.parse_args(argv)

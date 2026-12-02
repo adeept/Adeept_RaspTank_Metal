@@ -2,7 +2,6 @@
 
 Desktop client for the Adeept RaspTank Metal tracked robot. It ships in two flavours that match the two server profiles: a browser shell (`web_client.py`) and a full control panel (`app_client.py`). The only third-party dependency is **PySide6** (Qt 6, with QtWebEngine).
 
-The chassis drives with two tracks: no steering servo, no MPU6050. Turns are made by counter-rotating the tracks. Five servos sit on the PCA9685 — `ch0` arm, `ch1` hand, `ch2` wrist, `ch3` grip, `ch4` tilt (camera gimbal up/down).
 
 | Mode | Client file | What it does |
 | ---- | ----------- | ------------ |
@@ -11,19 +10,17 @@ The chassis drives with two tracks: no steering servo, no MPU6050. Turns are mad
 
 ## app_client controls
 
-| Panel | Controls | Wire commands |
-| ----- | -------- | ------------- |
-| **Drive** | Forward / Backward, Left / Right (differential turn), speed slider 1–10 | `forward`, `backward`, `left`, `right`, `stop`, `wsB n` |
-| **Arm** | Arm Up / Down, Hand Up / Down, Wrist Left / Right, Grab / Loose — press and hold, release stops that joint | `armUp` `armDown` `armStop`, `handUp` `handDown` `handStop`, `lookLeft` `lookRight` `lrStop`, `grab` `loose` `glStop` |
-| **Gimbal** | Gimbal Up / Down — its own module, press and hold to tilt the camera mount | `up` `down`, release `udstop` |
-| **Modes** | Automatic, Track Line, Keep Distance, Motion Get — exclusive toggles | `automatic`, `trackLine`, `keepDistance` / `KD`, `motionGet`, `stop` |
-| **Auxiliary** | Home, Buzzer Music | `home`, `Buzzer_Music` / `Buzzer_Music_Off` |
-| **WS2812 Lights** | Police, Rainbow, Flowing, Breath, RGB picker, Police Off | `police`, `lightMode` + RGB dict, `policeOff` |
-| **Find Color** | Toggle, RGB picker, click the video to sample a colour | `findColorSet` dict, `findColor`, `stopCV` |
-| **Line Follower** | CVFL toggle, CVFLSP threshold, CVFLColorSet white / black | `CVFL`, `CVFLSP n`, `CVFLColorSet n`, `stop` |
-| **Status bar** | TEMP / LOAD / RAM / BATT, polled every 3 s | `get_info` |
-
-Keyboard: arrow keys drive, `Esc` clears modes and stops the robot.
+| Panel | Controls | 
+| ----- | -------- | 
+| **Drive** | Forward / Backward, Left / Right (differential turn), speed slider 1–10 |
+| **Arm** | Arm Up / Down, Hand Up / Down, Wrist Left / Right, Grab / Loose — press and hold, release stops that joint |
+| **Gimbal** | Gimbal Up / Down — its own module, press and hold to tilt the camera mount |
+| **Modes** | Automatic, Track Line, Keep Distance, Motion Get — exclusive toggles | 
+| **Auxiliary** | Home, Buzzer Music | 
+| **WS2812 Lights** | Police, Rainbow, Flowing, Breath, RGB picker, Police Off | 
+| **Find Color** | Toggle, RGB picker, click the video to sample a colour | 
+| **Line Follower** | CVFL toggle, CVFLSP threshold, CVFLColorSet white / black |
+| **Status bar** | TEMP / LOAD / RAM / BATT, polled every 3 s | 
 
 ## Quick Start
 
@@ -133,5 +130,4 @@ Leave `--host` off and type the IP in the window instead; press Enter or click *
 
 - The web shell only covers the web profile (`admin/123456` handshake). If the server runs in app mode, web login will fail — use `app_client.py` instead.
 - Web-mode command semantics are bound to the `web` block of `Server/runtime.yml`; `app_client.py` speaks the `app` block (case-insensitive on the server).
-- Radar scan, voice commands, the P1–P3 switches and the onboard status LEDs were dropped from the server, so the client no longer offers them. Radar-style side stepping survives only inside obstacle avoidance.
-- Power the servos from a charged pack: with too many servos hanging off the 5 V rail the Pi browns out and the buzzer keeps beeping on boot.
+

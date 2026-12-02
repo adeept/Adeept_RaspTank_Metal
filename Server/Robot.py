@@ -78,7 +78,9 @@ class Robot:
 
     # Vision tracking
     VISION_TICK, VISION_TIMEOUT = 0.1, 0.2
-    VISION_SPEED, VISION_TURN, VISION_DEADBAND = 30, 0.8, 0.06
+    VISION_SPEED, VISION_TURN, VISION_DEADBAND = 25, 0.8, 0.06
+    # Camera tilt while line following: degrees below neutral, 0 disables
+    VISION_TILT, VISION_TILT_DURATION = 20.0, 0.4
 
     # OLED status
     OLED_TITLE = "Adeept RaspTank Metal"
@@ -422,9 +424,14 @@ class Robot:
         self._start_mode("follow", self._follow_step)
 
     def vision_line(self):
-        servo = self._bank.joints[self._resolve("tilt")]
-        servo.jump(servo.neutral + 20)    
         self._start_mode("vision_line", self._vision_line_step, self.VISION_TICK, vision_mode="findline")
+        self._tilt_offset(self.VISION_TILT, self.VISION_TILT_DURATION)
+
+    def _tilt_offset(self, offset, duration=None):
+        """Aim the camera gimbal: positive looks down, mapping through the joint polarity."""
+        with self._lock:
+            joint = self._bank.joints[self._resolve("tilt")]
+            joint.move_to(joint.to_absolute(offset), duration=duration)
 
     def vision_color(self):
         self._start_mode("vision_color", self._vision_color_step, self.VISION_TICK, vision_mode="findColor")
@@ -491,7 +498,7 @@ class Robot:
         was_vision = self._mode in self.VISION_MODES
         stop, thread = self._mode_stop, self._mode_thread
         self._mode_stop = self._mode_thread = None
-        if previous == "arm":
+        if previous == "arm" or previous == "vision_line":
             with self._lock:
                 self._center_all()
         self._mode = "drive"
@@ -512,6 +519,8 @@ class Robot:
             except Exception as exc:
                 if not stop.is_set():
                     logger.error("%s failed: %s", step.__name__, exc)
+                    if self._mode in self.VISION_MODES:
+                        self._tilt_offset(0.0)
                 return
             stop.wait(self.MODE_TICK if period is None else period)
 

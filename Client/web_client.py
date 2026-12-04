@@ -32,7 +32,7 @@ h1{font-size:22px;margin:0 0 12px;color:#4fc3f7}
 p{color:#9fb6be;margin:6px 0}
 code{color:#81d4fa}
 </style></head><body><main>
-<h1>Adeept PiCar-Pro</h1>
+<h1>Adeept RaspTank-Metal</h1>
 <p>Type the robot IP in the toolbar and press <b>Connect</b>.</p>
 <p>The robot serves its console on <code>http://&lt;ip&gt;:5000</code>; this window just wraps it.</p>
 <p>Web profile only. Switch the server with <code>Server.py --mode web</code>.</p>
@@ -68,10 +68,10 @@ class Page(QWebEnginePage):
 class WebShell(QMainWindow):
     def __init__(self, host="", echo_js=False):
         super().__init__()
-        self.setWindowTitle("Adeept PiCar-Pro — Web Console")
+        self.setWindowTitle("Adeept RaspTank-Metal — Web Console")
         self.resize(1200, 820)
         self.setStyleSheet(STYLE)
-        self._store = QSettings("Adeept", "Adeept PiCar-Pro Web")
+        self._store = QSettings("Adeept", "Adeept RaspTank-Metal Web")
         self._url = ""
         self._fallback = False
 
@@ -172,7 +172,7 @@ class WebShell(QMainWindow):
             self._status.setText("online")
 
     def _titled(self, title):
-        self.setWindowTitle("Adeept PiCar-Pro — Web Console")
+        self.setWindowTitle("Adeept RaspTank-Metal — Web Console")
 
     def _show_start(self):
         self._status.setText("offline")
@@ -191,7 +191,7 @@ class WebShell(QMainWindow):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Adeept PiCar-Pro web-mode desktop client")
+    parser = argparse.ArgumentParser(description="Adeept RaspTank-Metal web-mode desktop client")
     parser.add_argument("--host", default="192.168.4.1", help="Robot IP, connect on start")
     parser.add_argument("--log-js", action="store_true", help="echo the robot page's JS console messages")
     args = parser.parse_args(argv)

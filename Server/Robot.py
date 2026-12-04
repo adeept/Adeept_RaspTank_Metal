@@ -27,6 +27,7 @@ with open(os.path.join(_SERVER_DIR, "runtime.yml"), encoding="utf-8") as _f:
     _RUNTIME_CFG = yaml.safe_load(_f) or {}
 _MOTOR_CFG = _RUNTIME_CFG.get("motor") or {}
 _JOG_CFG = _RUNTIME_CFG.get("jog") or {}
+_BATTERY_CFG = _RUNTIME_CFG.get("battery") or {}
 
 
 def _motor(value):
@@ -134,7 +135,11 @@ class Robot:
         # Sensors and peripherals
         self._ultra = Ultrasonic()
         self._line = LineTracking()
-        self._battery = BatteryMonitor()
+        self._battery = BatteryMonitor(
+            r_upper=float(_BATTERY_CFG.get("r_upper", 10)),
+            r_lower=float(_BATTERY_CFG.get("r_lower", 10)),
+            adc_vref=float(_BATTERY_CFG.get("adc_vref", 5.25)),
+        )
         self._buzzer = Buzzer()
         self._system_info = SystemInfo()
         self._ws2812 = WS2812(bright=128)

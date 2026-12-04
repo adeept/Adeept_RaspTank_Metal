@@ -167,6 +167,13 @@ motor:
   # Pivot turn speed as a fraction of the set speed (1.0 = full speed).
   turn_ratio: 1.0
 
+# Battery voltage divider, kOhm, and ADC reference, V.
+# Robot HAT V3.4 and older: 30 / 10.
+battery:
+  r_upper: 10
+  r_lower: 10
+  adc_vref: 5.25
+
 jog:
   # Press-and-hold servo tuning. step = degrees per move, period = seconds
   # between steps. Smaller step = smoother; smaller period = faster.

@@ -61,9 +61,20 @@ def get_user_info():
         raise RuntimeError(f"Cannot find user information: {username}")
 
 def check_rpi_model():
-    model = Path("/sys/firmware/devicetree/base/model").read_bytes()
-    match = re.search(rb"Raspberry Pi ([345])", model)
-    return int(match.group(1)) if match else None
+    # /sys/firmware/devicetree/base/model only exists on a real Raspberry Pi.
+    # Inside an image-build chroot (pi-gen) it is absent, so report "unknown"
+    # instead of aborting the installation.
+    for model_path in (
+        Path("/sys/firmware/devicetree/base/model"),
+        Path("/proc/device-tree/model"),
+    ):
+        try:
+            model = model_path.read_bytes()
+        except OSError:
+            continue
+        match = re.search(rb"Raspberry Pi ([345])", model)
+        return int(match.group(1)) if match else None
+    return None
 
 def check_raspbian_version():
     return int(Path("/etc/debian_version").read_text().strip().split(".")[0])
@@ -264,7 +275,8 @@ def main():
     print("\n================================")
     print(f"Product: {product['name']}")
     print(f"Product Code: {product['code']}")
-    print(f"Raspberry Pi: {check_rpi_model()}")
+    rpi_model = check_rpi_model()
+    print(f"Raspberry Pi: {rpi_model if rpi_model is not None else 'unknown (chroot build)'}")
     print(f"Debian Version: {check_raspbian_version()}")
     print(f"OS Bit: {check_os_bit()}")
     print("================================")

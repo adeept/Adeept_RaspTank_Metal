@@ -1,0 +1,23 @@
+# Build Robot Image (calling workflow) for Adeept_RaspTank_Metal (ADR034)
+name: Build Robot Image
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    uses: adeept/Robot_Image_Builder_for_Raspberry/.github/workflows/build-robot-image.yml@main
+    with:
+      image_name: adeept-rasptank-metal
+      # Lite (no desktop) - builds on the free ubuntu-24.04-arm runner.
+      # Switch to desktop (needs >=30 GB free disk, so a bigger/self-hosted
+      # arm64 runner) by setting: image_variant: desktop
+      # robot_ref: ""            # default: the ref that triggered the workflow
+      # install_script: install.py
+      # publish: true
+    secrets: inherit
